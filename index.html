@@ -29,25 +29,50 @@ a{color:var(--acc)}
 #mean{text-align:center;min-height:1.5em}
 .der{color:var(--der)}.die{color:var(--die)}.das{color:var(--das)}
 .stage{display:flex;gap:10px;padding:6px 0;align-items:center}
+
+#scene{width:100%;height:auto;display:block;border-radius:12px}
+#train{transition:transform 1s ease}
+#word{background:var(--bg);border-radius:14px;padding:18px 8px;animation:pop .35s ease}
+#word .pic{display:block;font-size:4rem;line-height:1.2}
+@keyframes pop{from{transform:scale(.85)}to{transform:scale(1)}}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--das);transition:width .5s}
+#game button{flex:1;font-size:1.2rem;font-weight:700}
+#gw{font-size:1.8rem;text-align:center;margin:8px 0;font-weight:700}
+.conf{position:fixed;top:-20px;font-size:1.4rem;pointer-events:none;animation:fall 2s linear forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(360deg)}}
+details.lv summary{font-weight:700;padding:6px 0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
-<header><h1>German daily</h1><p id="streak"></p></header>
-<section><h2>Today (55 minutes)</h2><div id="tasks"></div>
+<header><div class="row" style="justify-content:space-between"><h1>German daily 🚆</h1><button id="mute"></button></div><p id="streak"></p></header>
+<svg id="scene" viewBox="0 0 360 130" role="img" aria-label="A train travelling from A1 to B1">
+<rect width="360" height="130" fill="#bfe3ff"/><circle cx="315" cy="28" r="16" fill="#ffd24a"/>
+<path d="M0 95Q70 45 150 95T360 80V130H0Z" fill="#6dbb6a"/>
+<g fill="#fff"><ellipse cx="70" cy="28" rx="24" ry="10"/><ellipse cx="200" cy="40" rx="30" ry="11"/></g>
+<rect y="108" width="360" height="22" fill="#8a7560"/><path d="M0 108H360" stroke="#333" stroke-width="3"/>
+<g font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="sans-serif"><text x="30" y="124">A1</text><text x="125" y="124">A2</text><text x="220" y="124">B1</text><text x="325" y="124">Ziel!</text></g>
+<g id="train"><rect x="6" y="80" width="30" height="22" rx="4" fill="#c02f45"/><rect x="30" y="68" width="18" height="34" rx="4" fill="#c02f45"/><rect x="34" y="73" width="10" height="10" fill="#fff"/><rect x="12" y="68" width="8" height="13" fill="#333"/><g fill="#222"><circle cx="15" cy="103" r="6"/><circle cx="39" cy="103" r="6"/></g></g>
+</svg>
+<section><h2>📅 Today (65 minutes)</h2><div class="bar"><i id="fill"></i></div><div id="tasks"></div>
 <p>Free listening: <a href="https://learngerman.dw.com">DW Learn German (Nicos Weg)</a></p></section>
-<section><h2>Flashcards</h2><p id="due"></p><div id="word"></div><p id="mean"></p>
+<section><h2>🃏 Flashcards</h2><p id="due"></p><div id="word"></div><p id="mean"></p>
 <div class="row" style="justify-content:center" id="btns"></div>
 <details style="margin-top:12px"><summary>Add your own word</summary>
 <form id="add" class="row" style="margin-top:8px">
 <input id="de" placeholder="German, e.g. der Zug" required>
 <input id="en" placeholder="Meaning" required>
 <button class="p">Add word</button></form></details></section>
-<section><h2>Write 5 sentences</h2>
+<section id="game"><h2>🎮 der, die or das?</h2><div id="gw"></div><p id="gs" style="text-align:center"></p>
+<div class="row"><button class="der" data-a="der">der</button><button class="die" data-a="die">die</button><button class="das" data-a="das">das</button></div></section>
+<section><h2>✍️ Write 5 sentences</h2>
 <p>Write about your day, then copy it and send it to Claude for correction.</p>
 <textarea id="text" rows="5" lang="de" placeholder="Heute habe ich …"></textarea>
 <div class="row" style="margin-top:8px"><button class="p" id="copy">Copy for correction</button><span id="copied"></span></div></section>
-<section><h2>Your path</h2><div id="plan"></div></section>
+<section><h2>🗺️ Starten Wir plan (22 weeks)</h2>
+<p>Each week: 5 days of lessons, day 6 review, day 7 rest. Tick a week to move the train.</p><div id="plan"></div></section>
 </main>
 <script>
 const $=i=>document.getElementById(i),KEY='german-daily';
@@ -56,7 +81,26 @@ try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA')};
 
-const TASKS=[['Lesson: Starten Wir',20],['Vocabulary cards',10],['Listening',15],['Speak or write',10]];
+let ac;
+function beep(...notes){
+  if(S.mute)return;
+  try{ac||=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+    notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.12;
+      o.frequency.value=f;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);
+      o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.25)})}catch(e){}
+}
+const good=()=>beep(660,880),bad=()=>beep(220,180),win=()=>beep(523,659,784,1047);
+function say(t){
+  if(S.mute||!window.speechSynthesis)return;
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';u.rate=.85;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('de'));if(v)u.voice=v;speechSynthesis.speak(u);
+}
+function party(){win();for(let i=0;i<30;i++){const s=document.createElement('span');s.className='conf';s.textContent=['🎉','⭐','🥨','🎈'][i%4];
+  s.style.left=Math.random()*95+'vw';s.style.animationDelay=Math.random()+'s';document.body.append(s);setTimeout(()=>s.remove(),3200)}}
+const mute=()=>$('mute').textContent=S.mute?'🔇':'🔊';
+$('mute').onclick=()=>{S.mute=!S.mute;save();mute()};mute();
+const bar=()=>$('fill').style.width=(S.days[day()]||[]).filter(Boolean).length*25+'%';
+const TASKS=[['📘 Lesson: Starten Wir',30],['🃏 Vocabulary cards',10],['🎧 Listening',15],['🗣️ Speak or write',10]];
 function streak(){
   const full=k=>(S.days[k]||[]).filter(Boolean).length===TASKS.length;
   let i=full(day())?0:-1,n=0;while(full(day(i))){n++;i--}
@@ -71,7 +115,7 @@ function tasks(){
     row.innerHTML=`<label><input type="checkbox" id="t${i}"><span>${name}</span></label><button>${min}:00</button>`;
     const c=row.querySelector('input'),b=row.querySelector('button');
     c.checked=!!done[i];
-    c.onchange=()=>{const k=day();(S.days[k]||=[])[i]=c.checked;save();streak()};
+    c.onchange=()=>{const k=day();(S.days[k]||=[])[i]=c.checked;save();streak();bar();if(c.checked)(S.days[k].filter(Boolean).length===4?party:good)()};
     b.onclick=()=>{
       if(running){clearInterval(running.id);running.b.textContent=running.min+':00';const same=running.b===b;running=null;if(same)return}
       const end=Date.now()+min*60000;
@@ -82,6 +126,7 @@ function tasks(){
     };
     $('tasks').append(row);
   });
+  bar();
 }
 
 const BASE=`der Tisch|table
@@ -108,6 +153,7 @@ sich erinnern|to remember
 vergessen|to forget
 sich bewerben|to apply (for a job)
 umziehen|to move house`.split('\n').map(l=>l.split('|'));
+const PIC=['🪑','🏙️','🏠','🚉','🏢','🛏️','📅','💼','💬','📝','📨','💶','📄','⭐','🏛️','🪪','✏️','🌦️','🩺','🧾','🧠','💭','📮','📦'];
 const GAP=[0,1,3,7,14,30];
 let cur,last;
 function next(){
@@ -115,14 +161,17 @@ function next(){
   $('due').textContent=`${due.length} to review today · ${all.length} words in total`;
   const pool=due.length>1?due.filter(c=>c[0]!==last):due;
   cur=pool[0];$('mean').textContent='';$('btns').textContent='';
-  if(!cur){$('word').textContent='All done for today';return}
+  if(!cur){$('word').textContent='🏆 All done for today';return}
   const [a,...r]=cur[0].split(' '),w=$('word');w.textContent='';
-  const s=document.createElement('span');s.textContent=cur[0];if(['der','die','das'].includes(a))s.className=a;w.append(s);
-  button('Show meaning','p',()=>{$('mean').textContent=cur[1];$('btns').textContent='';
+  const s=document.createElement('span');s.textContent=cur[0];if(['der','die','das'].includes(a))s.className=a;const pic=document.createElement('span');pic.className='pic';pic.textContent=PIC[BASE.findIndex(b=>b[0]===cur[0])]||'📌';
+  w.append(pic,s);w.style.animation='none';w.offsetWidth;w.style.animation='';
+  button('🔊 Listen','',()=>say(cur[0]));
+  button('Show meaning','p',()=>{say(cur[0]);$('mean').textContent=cur[1];$('btns').textContent='';
     button('I forgot','',()=>grade(false));button('I knew it','p',()=>grade(true))});
 }
 function button(t,c,f){const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=f;$('btns').append(b)}
 function grade(ok){
+  (ok?good:bad)();
   const w=cur[0],box=ok?Math.min((S.cards[w]?.box||0)+1,5):0;
   S.cards[w]={box,due:day(GAP[box])};last=w;save();next();
 }
@@ -137,12 +186,30 @@ $('copy').onclick=async()=>{
   catch(e){$('text').select();$('copied').textContent='Select and copy the text above.'}
 };
 
-['Take a placement test','Review A1','Review A2','Rebuild B1','Reach B2','Take a Goethe or telc exam'].forEach((t,i)=>{
-  const l=document.createElement('label');l.className='stage';
-  l.innerHTML=`<input type="checkbox" id="p${i}"><span>${t}</span>`;
-  const c=l.firstChild;c.checked=!!S.plan[i];c.onchange=()=>{S.plan[i]=c.checked;save()};
-  $('plan').append(l);
+const BOOKS={"A1": ["Super!", "Menschen", "Essen und Trinken", "Mein Leben", "Freizeit", "Meine Stadt, meine Wohnung", "Wie, wo und wann?", "Unterwegs", "Unter Freunden", "Ich war noch nie …", "Bist du fit?", "Beruf und Leben"], "A2": ["Deutsch global", "Gut aussehen", "Familie und Freunde", "Die Ferienwohnung", "Guten Appetit", "Trends & mehr", "Schule und Beruf", "Glück und Gesundheit", "Freie Zeit", "So macht es Spaß!", "Welt im Wandel", "Ab in den Urlaub"], "B1": ["Fremde Sprachen", "Paare, Serien & mehr", "Auch anders schön", "Wetter, Sport und Extreme", "Leben und Arbeiten", "Urban und grün", "Stark im Leben", "Chancen und Gefahren", "Ich bin dann mal weg!", "Kommunikation und Medien", "Dabei sein", "Beste Freunde"]};
+S.weeks||={};
+const PER={A1:3,A2:2,B1:1};let week=0;const total=22;
+function train(){const n=Object.values(S.weeks).filter(Boolean).length;$('train').style.transform=`translateX(${n/total*300}px)`}
+for(const [lv,list] of Object.entries(BOOKS)){
+  const d=document.createElement('details');d.className='lv';d.innerHTML=`<summary>${lv}: ${list.length/PER[lv]} weeks</summary>`;
+  for(let i=0;i<list.length;i+=PER[lv]){
+    const n=++week,l=document.createElement('label');l.className='stage';
+    l.innerHTML=`<input type="checkbox" id="w${n}"><span><b>Week ${n}:</b> ${list.slice(i,i+PER[lv]).map((t,j)=>`${i+j+1}. ${t}`).join(' · ')}</span>`;
+    const c=l.firstChild;c.checked=!!S.weeks[n];c.onchange=()=>{S.weeks[n]=c.checked;save();train();if(c.checked)party()};
+    d.append(l);
+  }
+  d.open=lv==='A1';$('plan').append(d);
+}
+train();
+let gword,score=0;
+function game(){const nouns=[...BASE,...S.own].filter(c=>/^(der|die|das) /.test(c[0])&&c!==gword);
+  gword=nouns[Math.floor(Math.random()*nouns.length)];$('gw').textContent=gword[0].slice(4);$('gs').textContent=`In a row: ${score} · Best: ${S.best||0}`}
+document.querySelectorAll('#game button').forEach(b=>b.onclick=()=>{
+  const ok=gword[0].startsWith(b.dataset.a+' '),w=gword[0];
+  if(ok){score++;S.best=Math.max(S.best||0,score);save();say(w);score%10?good():party()}else{score=0;bad()}
+  game();$('gs').textContent=`${ok?'✅':'❌'} ${w} · In a row: ${score} · Best: ${S.best||0}`;
 });
+game();
 tasks();streak();next();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!running){tasks();streak();next()}});
 </script>
