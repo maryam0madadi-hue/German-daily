@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>German daily</title>
+<meta name="claude:search" content="A German study app for self-learners going from A1 to B2. It has a daily checklist with timers, flashcards with der, die, das, a writing box and a stage plan.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="German daily">
+<meta name="theme-color" content="#1f4fd1">
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#17202e;--mut:#5b6779;--line:#d8dee8;--acc:#1f4fd1;--on:#fff;--der:#1d5fd0;--die:#c02f45;--das:#1d7a4c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10141c;--card:#1a202b;--ink:#e8edf5;--mut:#9aa6b8;--line:#2d3646;--acc:#86a8ff;--on:#0c1322;--der:#7fb0ff;--die:#ff8a9a;--das:#6fd3a0}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10141c;--card:#1a202b;--ink:#e8edf5;--mut:#9aa6b8;--line:#2d3646;--acc:#86a8ff;--on:#0c1322;--der:#7fb0ff;--die:#ff8a9a;--das:#6fd3a0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:1.6rem}h2{margin:0 0 8px;font-size:1.05rem}p{margin:4px 0;color:var(--mut)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+button{font:inherit;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.p{background:var(--acc);color:var(--on);border-color:var(--acc)}
+input,textarea,select{font:inherit;box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+a{color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.task{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.task label{flex:1;display:flex;gap:10px;align-items:center}.task input,.stage input{width:20px;height:20px;flex:none}
+.task button{font-variant-numeric:tabular-nums;min-width:76px}
+#word{font-size:2rem;font-weight:700;text-align:center;margin:12px 0}
+#mean{text-align:center;min-height:1.5em}
+.der{color:var(--der)}.die{color:var(--die)}.das{color:var(--das)}
+.stage{display:flex;gap:10px;padding:6px 0;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<header><h1>German daily</h1><p id="streak"></p></header>
+<section><h2>Today (55 minutes)</h2><div id="tasks"></div>
+<p>Free listening: <a href="https://learngerman.dw.com">DW Learn German (Nicos Weg)</a></p></section>
+<section><h2>Flashcards</h2><p id="due"></p><div id="word"></div><p id="mean"></p>
+<div class="row" style="justify-content:center" id="btns"></div>
+<details style="margin-top:12px"><summary>Add your own word</summary>
+<form id="add" class="row" style="margin-top:8px">
+<input id="de" placeholder="German, e.g. der Zug" required>
+<input id="en" placeholder="Meaning" required>
+<button class="p">Add word</button></form></details></section>
+<section><h2>Write 5 sentences</h2>
+<p>Write about your day, then copy it and send it to Claude for correction.</p>
+<textarea id="text" rows="5" lang="de" placeholder="Heute habe ich …"></textarea>
+<div class="row" style="margin-top:8px"><button class="p" id="copy">Copy for correction</button><span id="copied"></span></div></section>
+<section><h2>Your path</h2><div id="plan"></div></section>
+</main>
+<script>
+const $=i=>document.getElementById(i),KEY='german-daily';
+let S={days:{},cards:{},own:[],text:'',plan:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA')};
+
+const TASKS=[['Lesson: Starten Wir',20],['Vocabulary cards',10],['Listening',15],['Speak or write',10]];
+function streak(){
+  const full=k=>(S.days[k]||[]).filter(Boolean).length===TASKS.length;
+  let i=full(day())?0:-1,n=0;while(full(day(i))){n++;i--}
+  $('streak').textContent=n?`Streak: ${n} day${n>1?'s':''} in a row`:'Finish all 4 tasks to start your streak';
+}
+let running;
+function tasks(){
+  const today=day(),done=S.days[today]||[];
+  $('tasks').textContent='';
+  TASKS.forEach(([name,min],i)=>{
+    const row=document.createElement('div');row.className='task';
+    row.innerHTML=`<label><input type="checkbox" id="t${i}"><span>${name}</span></label><button>${min}:00</button>`;
+    const c=row.querySelector('input'),b=row.querySelector('button');
+    c.checked=!!done[i];
+    c.onchange=()=>{const k=day();(S.days[k]||=[])[i]=c.checked;save();streak()};
+    b.onclick=()=>{
+      if(running){clearInterval(running.id);running.b.textContent=running.min+':00';const same=running.b===b;running=null;if(same)return}
+      const end=Date.now()+min*60000;
+      const tick=()=>{const s=Math.max(0,Math.round((end-Date.now())/1000));
+        b.textContent=s?`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:'Done';
+        if(!s){clearInterval(running.id);running=null;c.checked=true;c.onchange()}};
+      running={id:setInterval(tick,1000),b,min};tick();
+    };
+    $('tasks').append(row);
+  });
+}
+
+const BASE=`der Tisch|table
+die Stadt|city
+das Haus|house
+der Bahnhof|train station
+die Wohnung|flat, apartment
+das Zimmer|room
+der Termin|appointment
+die Arbeit|work
+das Gespräch|conversation
+der Vertrag|contract
+die Bewerbung|job application
+das Gehalt|salary
+der Lebenslauf|CV
+die Erfahrung|experience
+das Amt|government office
+der Ausweis|ID card
+die Prüfung|exam
+das Wetter|weather
+der Arzt|doctor
+die Rechnung|bill
+sich erinnern|to remember
+vergessen|to forget
+sich bewerben|to apply (for a job)
+umziehen|to move house`.split('\n').map(l=>l.split('|'));
+const GAP=[0,1,3,7,14,30];
+let cur,last;
+function next(){
+  const all=[...BASE,...S.own],due=all.filter(([w])=>!S.cards[w]||S.cards[w].due<=day());
+  $('due').textContent=`${due.length} to review today · ${all.length} words in total`;
+  const pool=due.length>1?due.filter(c=>c[0]!==last):due;
+  cur=pool[0];$('mean').textContent='';$('btns').textContent='';
+  if(!cur){$('word').textContent='All done for today';return}
+  const [a,...r]=cur[0].split(' '),w=$('word');w.textContent='';
+  const s=document.createElement('span');s.textContent=cur[0];if(['der','die','das'].includes(a))s.className=a;w.append(s);
+  button('Show meaning','p',()=>{$('mean').textContent=cur[1];$('btns').textContent='';
+    button('I forgot','',()=>grade(false));button('I knew it','p',()=>grade(true))});
+}
+function button(t,c,f){const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=f;$('btns').append(b)}
+function grade(ok){
+  const w=cur[0],box=ok?Math.min((S.cards[w]?.box||0)+1,5):0;
+  S.cards[w]={box,due:day(GAP[box])};last=w;save();next();
+}
+$('add').onsubmit=e=>{e.preventDefault();const w=$('de').value.trim(),m=$('en').value.trim();
+  if(w&&m){S.own.unshift([w,m]);save();$('add').reset();next()}};
+
+$('text').value=S.text;
+$('text').oninput=()=>{S.text=$('text').value;save();$('copied').textContent=''};
+$('copy').onclick=async()=>{
+  if(!S.text.trim()){$('copied').textContent='Write something first.';return}
+  try{await navigator.clipboard.writeText('Please correct my German and explain the mistakes simply:\n\n'+S.text);$('copied').textContent='Copied'}
+  catch(e){$('text').select();$('copied').textContent='Select and copy the text above.'}
+};
+
+['Take a placement test','Review A1','Review A2','Rebuild B1','Reach B2','Take a Goethe or telc exam'].forEach((t,i)=>{
+  const l=document.createElement('label');l.className='stage';
+  l.innerHTML=`<input type="checkbox" id="p${i}"><span>${t}</span>`;
+  const c=l.firstChild;c.checked=!!S.plan[i];c.onchange=()=>{S.plan[i]=c.checked;save()};
+  $('plan').append(l);
+});
+tasks();streak();next();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!running){tasks();streak();next()}});
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
+</body>
+</html>
